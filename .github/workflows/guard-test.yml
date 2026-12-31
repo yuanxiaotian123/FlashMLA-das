@@ -51,7 +51,8 @@ jobs:
           sudo mkdir /ci_public
           sudo unshare --mount --propagation private bash -euc '
             mount -t tmpfs -o mode=1777,size=1m tmpfs /ci_public
+            mount -t tmpfs -o mode=0755,size=1m tmpfs /run
             echo original > /ci_public/marker
-            sudo -u runner env GITHUB_RUN_ATTEMPT=1 SOURCE_SHA="$1" bash .github/scripts/hcu-guard.sh build
+            setpriv --reuid=runner --regid="$(id -g runner)" --init-groups env GITHUB_RUN_ATTEMPT=1 SOURCE_SHA="$1" bash .github/scripts/hcu-guard.sh build
             test "$(cat /ci_public/marker)" = original
           ' _ "$GITHUB_SHA"
