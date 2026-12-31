@@ -30,3 +30,28 @@ jobs:
           fi
           test "$(cat "$RUNNER_TEMP/public/marker")" = original
           if guard -v "$RUNNER_TEMP/public/marker:/var/run/secrets/kubernetes.io/serviceaccount/token:ro"; then exit 1; fi
+  private-mount:
+    if: github.repository == 'yuanxiaotian123/FlashMLA-das'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Confirm a private read-only view and an unchanged original
+        run: |
+          set -eu
+          mkdir -p ci_script
+          cat > ci_script/hcu.sh <<'SCRIPT'
+          set -eu
+          test ! -e /ci_public/marker
+          test ! -w /ci_public
+          grep '^CapEff:' /proc/self/status | grep -Eq '0{16}$'
+          echo 'The test command sees a read-only empty directory with no effective capabilities.'
+          SCRIPT
+          sudo mkdir /ci_public
+          sudo unshare --mount --propagation private bash -euc '
+            mount -t tmpfs -o mode=1777,size=1m tmpfs /ci_public
+            echo original > /ci_public/marker
+            sudo -u runner env GITHUB_RUN_ATTEMPT=1 SOURCE_SHA="$1" bash .github/scripts/hcu-guard.sh build
+            test "$(cat /ci_public/marker)" = original
+          ' _ "$GITHUB_SHA"
