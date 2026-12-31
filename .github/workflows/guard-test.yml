@@ -43,6 +43,8 @@ jobs:
           mkdir -p ci_script
           cat > ci_script/hcu.sh <<'SCRIPT'
           set -eu
+          test "$(readlink /proc/self/ns/pid)" = "$ORIGINAL_PID_NS"
+          test "$(stat -c %d /proc)" = "$ORIGINAL_PROC_DEV"
           test ! -e /ci_public/marker
           test ! -w /ci_public
           grep '^CapEff:' /proc/self/status | grep -Eq '0{16}$'
@@ -53,6 +55,6 @@ jobs:
             mount -t tmpfs -o mode=1777,size=1m tmpfs /ci_public
             mount -t tmpfs -o mode=0755,size=1m tmpfs /run
             echo original > /ci_public/marker
-            setpriv --reuid=runner --regid="$(id -g runner)" --init-groups env GITHUB_RUN_ATTEMPT=1 SOURCE_SHA="$1" bash .github/scripts/hcu-guard.sh build
+            setpriv --reuid=runner --regid="$(id -g runner)" --init-groups env ORIGINAL_PID_NS="$(readlink /proc/self/ns/pid)" ORIGINAL_PROC_DEV="$(stat -c %d /proc)" GITHUB_RUN_ATTEMPT=1 SOURCE_SHA="$1" bash .github/scripts/hcu-guard.sh build
             test "$(cat /ci_public/marker)" = original
           ' _ "$GITHUB_SHA"
