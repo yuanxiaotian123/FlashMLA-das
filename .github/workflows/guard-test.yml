@@ -1,0 +1,32 @@
+name: Check HCU guard on Linux
+on:
+  push:
+    branches: [ci/hcu-guard-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'yuanxiaotian123/FlashMLA-das'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Exercise container paths without HCU or internal services
+        run: |
+          set -euo pipefail
+          shellcheck .github/scripts/hcu-guard.sh
+          mkdir -p "$RUNNER_TEMP/public"
+          echo original > "$RUNNER_TEMP/public/marker"
+          guard() {
+            docker run --rm -e GITHUB_RUN_ATTEMPT=1 -v "$PWD/.github/scripts:/guard:ro" "$@" ubuntu:22.04 bash /guard/hcu-guard.sh check
+          }
+          guard
+          guard -v "$RUNNER_TEMP/public:/ci_public:ro"
+          if guard -v "$RUNNER_TEMP/public:/ci_public:rw"; then
+            echo 'Private mount supported'
+          else
+            echo 'Writable volume blocked by the guard'
+          fi
+          test "$(cat "$RUNNER_TEMP/public/marker")" = original
+          if guard -v "$RUNNER_TEMP/public/marker:/var/run/secrets/kubernetes.io/serviceaccount/token:ro"; then exit 1; fi
